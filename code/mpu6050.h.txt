@@ -1,0 +1,29 @@
+/*
+ * mpu6050.h
+ *
+ * Created on: Sep 13, 2026
+ * Author: DELL
+ */
+
+#ifndef INC_MPU6050_H_
+#define INC_MPU6050_H_
+
+#include "main.h"
+
+HAL_StatusTypeDef MPU6050_Init(I2C_HandleTypeDef *hi2c);
+
+HAL_StatusTypeDef MPU6050_ReadAccel(
+    I2C_HandleTypeDef *hi2c,
+    int16_t *ax,
+    int16_t *ay,
+    int16_t *az
+);
+
+void MPU6050_Calibrate(
+    I2C_HandleTypeDef *hi2c,
+    int16_t *offsetX,
+    int16_t *offsetY,
+    int16_t *offsetZ
+);
+
+#endif /* INC_MPU6050_H_ */

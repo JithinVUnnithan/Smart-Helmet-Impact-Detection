@@ -1,0 +1,151 @@
+/*
+ * mpu6050.c
+ *
+ * Created on: Sep 13, 2026
+ * Author: DELL
+ */
+
+#include "mpu6050.h"
+
+#define MPU6050_ADDR          (0x68 << 1)
+
+#define MPU6050_WHO_AM_I      0x75
+#define MPU6050_PWR_MGMT_1    0x6B
+#define MPU6050_ACCEL_CONFIG  0x1C
+#define MPU6050_ACCEL_XOUT_H  0x3B
+
+#define MPU6050_WHO_AM_I_VALUE 0x68
+
+#define CALIBRATION_SAMPLES 500
+
+
+HAL_StatusTypeDef MPU6050_Init(I2C_HandleTypeDef *hi2c)
+{
+    uint8_t who_am_i;
+    uint8_t data;
+
+    /* Check MPU6050 identity */
+    if (HAL_I2C_Mem_Read(
+            hi2c,
+            MPU6050_ADDR,
+            MPU6050_WHO_AM_I,
+            I2C_MEMADD_SIZE_8BIT,
+            &who_am_i,
+            1,
+            HAL_MAX_DELAY) != HAL_OK)
+    {
+        return HAL_ERROR;
+    }
+
+    if (who_am_i != MPU6050_WHO_AM_I_VALUE)
+    {
+        return HAL_ERROR;
+    }
+
+    /* Wake up MPU6050 */
+    data = 0x00;
+
+    if (HAL_I2C_Mem_Write(
+            hi2c,
+            MPU6050_ADDR,
+            MPU6050_PWR_MGMT_1,
+            I2C_MEMADD_SIZE_8BIT,
+            &data,
+            1,
+            HAL_MAX_DELAY) != HAL_OK)
+    {
+        return HAL_ERROR;
+    }
+
+    HAL_Delay(100);
+
+    /* Set accelerometer to ±2g */
+    data = 0x00;
+
+    if (HAL_I2C_Mem_Write(
+            hi2c,
+            MPU6050_ADDR,
+            MPU6050_ACCEL_CONFIG,
+            I2C_MEMADD_SIZE_8BIT,
+            &data,
+            1,
+            HAL_MAX_DELAY) != HAL_OK)
+    {
+        return HAL_ERROR;
+    }
+
+    return HAL_OK;
+}
+
+
+HAL_StatusTypeDef MPU6050_ReadAccel(
+    I2C_HandleTypeDef *hi2c,
+    int16_t *ax,
+    int16_t *ay,
+    int16_t *az)
+{
+    uint8_t buffer[6];
+
+    if (HAL_I2C_Mem_Read(
+            hi2c,
+            MPU6050_ADDR,
+            MPU6050_ACCEL_XOUT_H,
+            I2C_MEMADD_SIZE_8BIT,
+            buffer,
+            6,
+            HAL_MAX_DELAY) != HAL_OK)
+    {
+        return HAL_ERROR;
+    }
+
+    *ax = (int16_t)((buffer[0] << 8) | buffer[1]);
+    *ay = (int16_t)((buffer[2] << 8) | buffer[3]);
+    *az = (int16_t)((buffer[4] << 8) | buffer[5]);
+
+    return HAL_OK;
+}
+
+
+void MPU6050_Calibrate(
+    I2C_HandleTypeDef *hi2c,
+    int16_t *offsetX,
+    int16_t *offsetY,
+    int16_t *offsetZ)
+{
+    int32_t sumX = 0;
+    int32_t sumY = 0;
+    int32_t sumZ = 0;
+
+    int16_t ax;
+    int16_t ay;
+    int16_t az;
+
+    int validSamples = 0;
+
+    for (int i = 0; i < CALIBRATION_SAMPLES; i++)
+    {
+        if (MPU6050_ReadAccel(hi2c, &ax, &ay, &az) == HAL_OK)
+        {
+            sumX += ax;
+            sumY += ay;
+            sumZ += az;
+
+            validSamples++;
+        }
+
+        HAL_Delay(5);
+    }
+
+    if (validSamples > 0)
+    {
+        *offsetX = sumX / validSamples;
+        *offsetY = sumY / validSamples;
+        *offsetZ = (sumZ / validSamples) - 16384;
+    }
+    else
+    {
+        *offsetX = 0;
+        *offsetY = 0;
+        *offsetZ = 0;
+    }
+}
